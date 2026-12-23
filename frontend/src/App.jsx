@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import 'leaflet/dist/leaflet.css';
 import { useDriversSocket } from './useDriversSocket';
 import FleetMap from './FleetMap';
+import DriverList from './DriverList';
 
 export default function App() {
   const { drivers, connected } = useDriversSocket();
@@ -12,10 +13,13 @@ export default function App() {
     return () => clearInterval(timer);
   }, []);
 
-  return (
-    <>
+   return (
+    <div className="layout">
       {!connected && <div className="banner">Connection lost. Reconnecting…</div>}
-      <FleetMap drivers={drivers} now={now} />
-    </>
+      <DriverList drivers={drivers} now={now} />
+      <main className="content">
+        <FleetMap drivers={drivers} now={now} />
+      </main>
+    </div>
   );
 }
