@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 
 const URL = `ws://${window.location.hostname}:3000/ws/dashboard`;
+const MAX_POINTS = 100; // same limit as the backend
 const byId = (list) => Object.fromEntries(list.map((d) => [d.driverId, d]));
 
 export function useDriversSocket() {
   const [drivers, setDrivers] = useState({});
+  const [trails, setTrails] = useState({});
   const [connected, setConnected] = useState(false);
 
   useEffect(() => {
@@ -25,9 +27,19 @@ export function useDriversSocket() {
         } catch {
           return; // ignore bad messages
         }
-        // Merge, so known drivers stay visible after a backend restart
-        if (msg.type === 'snapshot') setDrivers((prev) => ({ ...prev, ...byId(msg.drivers) }));
-        if (msg.type === 'update') setDrivers((prev) => ({ ...prev, ...byId([msg.driver]) }));
+        if (msg.type === 'snapshot') {
+          // Merge, so known drivers stay visible after a backend restart
+          setDrivers((prev) => ({ ...prev, ...byId(msg.drivers) }));
+          setTrails((prev) => ({ ...prev, ...msg.history }));
+        }
+        if (msg.type === 'update') {
+          const { driverId, lat, lng } = msg.driver;
+          setDrivers((prev) => ({ ...prev, [driverId]: msg.driver }));
+          setTrails((prev) => ({
+            ...prev,
+            [driverId]: [...(prev[driverId] ?? []), [lat, lng]].slice(-MAX_POINTS),
+          }));
+        }
       };
       ws.onclose = () => {
         if (stopped) return;
@@ -45,5 +57,5 @@ export function useDriversSocket() {
     };
   }, []);
 
-  return { drivers: Object.values(drivers), connected };
+  return { drivers: Object.values(drivers), trails, connected };
 }

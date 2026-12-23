@@ -3,7 +3,7 @@ import express from 'express';
 import { WebSocketServer, WebSocket } from 'ws';
 import { parseLocation } from './validate.js';
 import { saveLocation, getDrivers } from './store.js';
-
+import { addPoint, getHistory, saveHistory } from './history.js';
 const PORT = process.env.PORT || 3000;
 const app = express();
 
@@ -37,7 +37,7 @@ wss.on('connection', (ws, role) => {
 
   if (role === 'dashboard') {
     dashboards.add(ws);
-    send(ws, { type: 'snapshot', drivers: getDrivers() });
+    send(ws, { type: 'snapshot', drivers: getDrivers(), history: getHistory() });
     ws.on('close', () => dashboards.delete(ws));
     return;
   }
@@ -47,7 +47,10 @@ wss.on('connection', (ws, role) => {
     if (error) return send(ws, { type: 'error', error });
 
     const driver = saveLocation(value);
-    if (driver) dashboards.forEach((d) => send(d, { type: 'update', driver }));
+if (driver) {
+  addPoint(driver);   // new: save the point for the trail
+  dashboards.forEach((d) => send(d, { type: 'update', driver }));
+}
   });
 });
 
@@ -60,10 +63,13 @@ const heartbeat = setInterval(() => {
   });
 }, 15_000);
 
+setInterval(saveHistory, 5000);   // missing line 1: save every 5 seconds
+
 server.listen(PORT, () => console.log(`Backend running on port ${PORT}`));
 
 // Lets Docker stop the container cleanly
 const shutdown = () => {
+  saveHistory();                  // missing line 2: save before stopping
   clearInterval(heartbeat);
   wss.clients.forEach((ws) => ws.terminate());
   server.close(() => process.exit(0));
