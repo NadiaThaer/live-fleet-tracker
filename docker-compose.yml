@@ -3,12 +3,13 @@ services:
     build: ./backend
     ports:
       - "3000:3000"
+    volumes:
+      - fleet-data:/app/data
     restart: unless-stopped
 
   simulator:
     build: ./simulator
     environment:
-      # Inside Docker, use the service name instead of localhost
       WS_URL: ws://backend:3000/ws/driver
     depends_on:
       - backend
@@ -21,3 +22,6 @@ services:
     depends_on:
       - backend
     restart: unless-stopped
+
+volumes:
+  fleet-data:
