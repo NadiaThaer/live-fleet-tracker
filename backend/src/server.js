@@ -1,78 +1,192 @@
+
 import http from 'node:http';
 import express from 'express';
 import { WebSocketServer, WebSocket } from 'ws';
+
 import { parseLocation } from './validate.js';
 import { saveLocation, getDrivers } from './store.js';
 import { addPoint, getHistory, saveHistory } from './history.js';
+
+// Configuration
 const PORT = process.env.PORT || 3000;
+
+const MAX_PAYLOAD_BYTES = 1024;
+const MAX_BUFFERED_AMOUNT = 1_000_000;
+
+const HEARTBEAT_INTERVAL_MS = 15_000;
+const HISTORY_SAVE_INTERVAL_MS = 5_000;
+
+// WebSocket routes and their connection roles
+const ROUTE_ROLES = new Map([
+  ['/ws/driver', 'driver'],
+  ['/ws/dashboard', 'dashboard'],
+]);
+
+// HTTP server setup
 const app = express();
 
-app.get('/drivers', (req, res) => {
-  res.set('Access-Control-Allow-Origin', '*'); // frontend runs on another port
+app.get('/drivers', (_req, res) => {
+  res.set('Access-Control-Allow-Origin', '*');
   res.json(getDrivers());
 });
 
 const server = http.createServer(app);
-const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 });
-const dashboards = new Set();
 
-const send = (ws, message) => {
-  // Skip closed or badly lagging clients
-  if (ws.readyState === WebSocket.OPEN && ws.bufferedAmount < 1_000_000)
-    ws.send(JSON.stringify(message));
-};
-
-// Separate paths for drivers and dashboards
-server.on('upgrade', (req, socket, head) => {
-  socket.on('error', () => socket.destroy());
-  const role = { '/ws/driver': 'driver', '/ws/dashboard': 'dashboard' }[req.url];
-  if (!role) return socket.destroy();
-  wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, role));
+// WebSocket server setup
+const wss = new WebSocketServer({
+  noServer: true,
+  maxPayload: MAX_PAYLOAD_BYTES,
 });
 
-wss.on('connection', (ws, role) => {
-  ws.isAlive = true;
-  ws.on('pong', () => (ws.isAlive = true));
-  ws.on('error', (err) => console.error('Socket error:', err.message));
+const dashboards = new Set();
 
-  if (role === 'dashboard') {
-    dashboards.add(ws);
-    send(ws, { type: 'snapshot', drivers: getDrivers(), history: getHistory() });
-    ws.on('close', () => dashboards.delete(ws));
+// Send a message only to an open connection that is not overloaded.
+function send(ws, message) {
+  if (
+    ws.readyState !== WebSocket.OPEN ||
+    ws.bufferedAmount >= MAX_BUFFERED_AMOUNT
+  ) {
     return;
   }
 
-  ws.on('message', (raw) => {
-    const { value, error } = parseLocation(raw.toString());
-    if (error) return send(ws, { type: 'error', error });
-
-    const driver = saveLocation(value);
-if (driver) {
-  addPoint(driver);   // new: save the point for the trail
-  dashboards.forEach((d) => send(d, { type: 'update', driver }));
+  ws.send(JSON.stringify(message));
 }
+
+// Broadcast an event to all connected dashboards.
+function broadcastToDashboards(message) {
+  dashboards.forEach((ws) => send(ws, message));
+}
+
+// Route incoming WebSocket upgrade requests.
+server.on('upgrade', (req, socket, head) => {
+  socket.on('error', () => socket.destroy());
+
+  let pathname;
+
+  try {
+    pathname = new URL(req.url ?? '/', 'http://localhost').pathname;
+  } catch {
+    socket.destroy();
+    return;
+  }
+
+  const role = ROUTE_ROLES.get(pathname);
+
+  if (!role) {
+    socket.destroy();
+    return;
+  }
+
+  wss.handleUpgrade(req, socket, head, (ws) => {
+    wss.emit('connection', ws, role);
   });
 });
 
-// Remove connections that died without closing (e.g. lost network)
-const heartbeat = setInterval(() => {
-  wss.clients.forEach((ws) => {
-    if (!ws.isAlive) return ws.terminate();
-    ws.isAlive = false;
-    ws.ping();
+// Handle new driver and dashboard connections.
+wss.on('connection', (ws, role) => {
+  ws.isAlive = true;
+
+  ws.on('pong', () => {
+    ws.isAlive = true;
   });
-}, 15_000);
 
-setInterval(saveHistory, 5000);   // missing line 1: save every 5 seconds
+  ws.on('error', (err) => {
+    console.error('Socket error:', err.message);
+  });
 
-server.listen(PORT, () => console.log(`Backend running on port ${PORT}`));
+  // Dashboard connections receive the current state immediately.
+  if (role === 'dashboard') {
+    dashboards.add(ws);
 
-// Lets Docker stop the container cleanly
-const shutdown = () => {
-  saveHistory();                  // missing line 2: save before stopping
-  clearInterval(heartbeat);
-  wss.clients.forEach((ws) => ws.terminate());
-  server.close(() => process.exit(0));
-};
+    send(ws, {
+      type: 'snapshot',
+      drivers: getDrivers(),
+      history: getHistory(),
+    });
+
+    ws.on('close', () => {
+      dashboards.delete(ws);
+    });
+
+    return;
+  }
+
+  // Driver connections send location updates to the backend.
+  ws.on('message', (raw) => {
+    const { value, error } = parseLocation(raw.toString());
+
+    if (error) {
+      send(ws, { type: 'error', error });
+      return;
+    }
+
+    const driver = saveLocation(value);
+
+    if (!driver) {
+      return;
+    }
+
+    addPoint(driver);
+
+    broadcastToDashboards({
+      type: 'update',
+      driver,
+    });
+  });
+});
+
+// Detect connections that stopped responding to heartbeat checks.
+const heartbeatTimer = setInterval(() => {
+  wss.clients.forEach((ws) => {
+    if (!ws.isAlive) {
+      ws.terminate();
+      return;
+    }
+
+    ws.isAlive = false;
+
+    if (ws.readyState === WebSocket.OPEN) {
+      ws.ping();
+    }
+  });
+}, HEARTBEAT_INTERVAL_MS);
+
+// Periodically persist location history.
+const historyTimer = setInterval(
+  saveHistory,
+  HISTORY_SAVE_INTERVAL_MS
+);
+
+// Start the HTTP and WebSocket server.
+server.listen(PORT, () => {
+  console.log(`Backend running on port ${PORT}`);
+});
+
+// Stop the server and release its resources gracefully.
+let isShuttingDown = false;
+
+function shutdown() {
+  if (isShuttingDown) {
+    return;
+  }
+
+  isShuttingDown = true;
+
+  console.log('Shutting down backend...');
+
+  clearInterval(heartbeatTimer);
+  clearInterval(historyTimer);
+
+  saveHistory();
+
+  wss.clients.forEach((ws) => {
+    ws.terminate();
+  });
+
+  server.close(() => {
+    console.log('Backend server closed.');
+  });
+}
+
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);

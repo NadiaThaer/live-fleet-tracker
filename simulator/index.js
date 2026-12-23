@@ -17,7 +17,7 @@ function startDriver(number) {
     let timer;
 
     const sendLocation = () => {
-      // driver-005 goes silent after 10 updates, to demonstrate "offline"
+      // driver-5 goes silent after 10 updates, to demonstrate "offline"
       if (number === 5 && sent >= 10) return;
 
       heading += (Math.random() - 0.5) * 0.6; // gentle turns
