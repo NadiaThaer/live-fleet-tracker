@@ -259,7 +259,6 @@ The following table documents the test scenarios performed and their observed re
 - Token authentication for WebSocket connections.
 - Redis for shared driver state and history when scaling across multiple backend instances.
 - Automated tests.
-- TypeScript.
 - Server-side offline status management independent of browser time.
 - Driver names managed by the backend.
 - Road-following routes in the simulator.
