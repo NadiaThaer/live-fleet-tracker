@@ -1,0 +1,7 @@
+body { margin: 0; font-family: system-ui, sans-serif; }
+.map { height: 100vh; width: 100%; }
+.banner {
+  position: fixed; top: 12px; left: 50%; transform: translateX(-50%);
+  z-index: 1000; padding: 8px 16px; border-radius: 8px;
+  background: #dc2626; color: white;
+}
