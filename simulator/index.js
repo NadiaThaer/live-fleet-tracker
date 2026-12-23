@@ -3,7 +3,8 @@ import WebSocket from 'ws';
 const URL = process.env.WS_URL || 'ws://localhost:3000/ws/driver';
 
 function startDriver(number) {
-  const driverId = `driver---${number}---`;
+
+  const driverId = `driver-${number}`;
   // Start at Ramallah each driver in a different place
   let lat = 31.9038 + (number - 3) * 0.004;
   let lng = 35.2034 + (number - 3) * 0.003;
