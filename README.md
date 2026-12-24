@@ -106,7 +106,7 @@ Automated testing is planned as a future improvement.
 - **Expect failures:** Connections can drop and data can be invalid.
 - **Keep it simple:** I chose tools that are clear and widely used.
 - **Ask why:** When something was new to me, such as Docker, I focused on understanding why it was needed.
-- **AI assistance:** I used an AI assistant for guidance and code, and tested the application as I built it.
+
 
 ## Technology Stack
 
