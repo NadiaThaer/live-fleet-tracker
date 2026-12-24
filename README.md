@@ -81,6 +81,24 @@ Socket.IO adds features such as rooms and built-in reconnection. I chose `ws` be
 | Backend restarts | Saved trails are reloaded from a Docker volume |
 | Unknown WebSocket path | Connection closed |
 
+## Manual Testing
+
+The application was manually tested throughout development to verify its core functionality and behavior under different scenarios.
+
+Testing covered:
+
+- WebSocket connections and real-time communication.
+- Driver authentication and invalid tokens.
+- Location updates and input validation.
+- Multiple simulated drivers.
+- Live dashboard updates.
+- Driver offline detection.
+- Reconnection behavior.
+- Location history and persistence.
+- Docker services and communication between containers.
+
+Automated testing is planned as a future improvement.
+
 ## How I Approached This Task
 
 - **Requirements first:** I built the required features before the bonuses.
