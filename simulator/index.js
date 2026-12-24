@@ -1,7 +1,7 @@
 import WebSocket from 'ws';
 
 const URL = process.env.WS_URL || 'ws://localhost:3000/ws/driver';
-
+const TOKEN = process.env.AUTH_TOKEN || 'dev-token';
 function startDriver(number) {
 
   const driverId = `driver-${number}`;
@@ -13,8 +13,7 @@ function startDriver(number) {
   let sent = 0;
 
   function connect() {
-    const ws = new WebSocket(URL);
-    let timer;
+    const ws = new WebSocket(`${URL}?token=${encodeURIComponent(TOKEN)}`);    let timer;
 
     const sendLocation = () => {
       // driver-5 goes silent after 10 updates, to demonstrate "offline"

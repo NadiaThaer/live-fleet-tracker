@@ -9,6 +9,7 @@ import { addPoint, getHistory, saveHistory } from './history.js';
 
 // Configuration
 const PORT = process.env.PORT || 3000;
+const AUTH_TOKEN = process.env.AUTH_TOKEN || 'dev-token';
 
 const MAX_PAYLOAD_BYTES = 1024;
 const MAX_BUFFERED_AMOUNT = 1_000_000;
@@ -61,19 +62,22 @@ function broadcastToDashboards(message) {
 server.on('upgrade', (req, socket, head) => {
   socket.on('error', () => socket.destroy());
 
-  let pathname;
-
+  let url;
   try {
-    pathname = new URL(req.url ?? '/', 'http://localhost').pathname;
+    url = new URL(req.url ?? '/', 'http://localhost');
   } catch {
     socket.destroy();
     return;
   }
 
-  const role = ROUTE_ROLES.get(pathname);
-
+  const role = ROUTE_ROLES.get(url.pathname);
   if (!role) {
     socket.destroy();
+    return;
+  }
+
+  if (url.searchParams.get('token') !== AUTH_TOKEN) {
+    socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n');
     return;
   }
 

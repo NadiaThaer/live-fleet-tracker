@@ -5,19 +5,25 @@ import FleetMap from './FleetMap';
 import DriverList from './DriverList';
 
 export default function App() {
-const { drivers, trails, connected } = useDriversSocket();  const [now, setNow] = useState(Date.now());
+  const { drivers, trails, connected } = useDriversSocket();
+  const [now, setNow] = useState(Date.now());
+  const [selectedId, setSelectedId] = useState(null);
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
 
-   return (
+  // Clicking the same driver again goes back to the whole fleet
+  const select = (id) => setSelectedId((current) => (current === id ? null : id));
+  const props = { drivers, now, selectedId, onSelect: select };
+
+  return (
     <div className="layout">
-      {!connected && <div className="banner">Connection lost. Reconnecting…</div>}
-      <DriverList drivers={drivers} now={now} />
+      {!connected && <div className="banner" role="alert">Connection lost. Reconnecting…</div>}
+      <DriverList {...props} connected={connected} onShowAll={() => setSelectedId(null)} />
       <main className="content">
-        <FleetMap drivers={drivers} trails={trails} now={now} />
+        <FleetMap {...props} trails={trails} />
       </main>
     </div>
   );

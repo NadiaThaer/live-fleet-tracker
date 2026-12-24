@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 
-const URL = `ws://${window.location.hostname}:3000/ws/dashboard`;
+const TOKEN = import.meta.env.VITE_AUTH_TOKEN || 'dev-token';
+const URL = `ws://${window.location.hostname}:3000/ws/dashboard?token=${encodeURIComponent(TOKEN)}`;
 const MAX_POINTS = 100; // same limit as the backend
 const byId = (list) => Object.fromEntries(list.map((d) => [d.driverId, d]));
 

@@ -3,6 +3,8 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci
 COPY . .
+ARG VITE_AUTH_TOKEN
+ENV VITE_AUTH_TOKEN=$VITE_AUTH_TOKEN
 RUN npm run build
 
 FROM nginx:alpine
